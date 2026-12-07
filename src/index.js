@@ -19,6 +19,16 @@ function startHealthServer() {
   server.listen(config.port, () => console.log('[ok] health server listening on ' + config.port));
 }
 
+function startSelfPing() {
+  const url = process.env.RENDER_EXTERNAL_URL;
+  if (!url) return;
+  const target = url.replace(/\/$/, '') + '/';
+  setInterval(() => {
+    fetch(target).catch(() => {});
+  }, 5 * 60 * 1000);
+  console.log('[ok] self-ping every 5 minutes: ' + target);
+}
+
 async function main() {
   config.check();
   if (process.env.PORT) startHealthServer();

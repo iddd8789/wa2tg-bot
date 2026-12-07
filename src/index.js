@@ -20,8 +20,11 @@ function startHealthServer() {
 }
 
 function startSelfPing() {
-  const url = process.env.RENDER_EXTERNAL_URL;
-  if (!url) return;
+  const url = process.env.SELF_PING_URL || process.env.RENDER_EXTERNAL_URL;
+  if (!url) {
+    console.log('[warn] no SELF_PING_URL / RENDER_EXTERNAL_URL: relying on the external keep-alive only');
+    return;
+  }
   const target = url.replace(/\/$/, '') + '/';
   setInterval(() => {
     fetch(target).catch(() => {});

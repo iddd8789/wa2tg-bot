@@ -12,4 +12,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: ping
-        run: curl -fsS -m 120 --retry 3 --retry-delay 20 https://REPLACE_WITH_SERVICE_URL/ || true
+        run: curl -fsS -m 120 --retry 3 --retry-delay 20 https://wa2tg-bot.onrender.com/ || true

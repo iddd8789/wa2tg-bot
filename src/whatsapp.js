@@ -37,6 +37,7 @@ let phoneNumber = null;
 let reconnectAttempts = 0;
 let pairingWait = null;
 let pairNumber = null;
+let freshPairing = false;
 let stopped = false;
 const groupNames = new Map();
 
@@ -321,7 +322,9 @@ async function openSocket({ pairing = false } = {}) {
       reconnectAttempts = 0;
       phoneNumber = numberFromCreds(state.creds) || phoneNumber;
       console.log('[ok] WhatsApp linked: ' + phoneNumber);
-      if (handlers.onLinked) await handlers.onLinked(phoneNumber, { fresh: pairing });
+      const fresh = pairing || freshPairing;
+      freshPairing = false;
+      if (handlers.onLinked) await handlers.onLinked(phoneNumber, { fresh });
     }
 
     if (connection === 'close') {
@@ -343,7 +346,20 @@ async function openSocket({ pairing = false } = {}) {
         return;
       }
 
-      if (pairing || stopped) return;
+      if (pairing) {
+        const registered = !!(state.creds && state.creds.registered);
+        if (registered) {
+          console.log('[i] pairing accepted, reconnecting to finish the login');
+          setTimeout(() => {
+            openSocket().catch((err) => console.error('[warn] reconnect failed: ' + err.message));
+          }, 1500);
+        } else {
+          console.log('[warn] pairing connection closed (code ' + code + '), code was not used in time');
+        }
+        return;
+      }
+
+      if (stopped) return;
 
       reconnectAttempts += 1;
       if (reconnectAttempts > MAX_RECONNECTS) {
@@ -365,6 +381,7 @@ async function openSocket({ pairing = false } = {}) {
 
 async function requestPairing(numberDigits) {
   stopped = false;
+  freshPairing = true;
   reconnectAttempts = 0;
   closeSocket();
   await store.clear().catch(() => {});

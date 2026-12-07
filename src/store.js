@@ -9,6 +9,9 @@ const SESSION_KEY = 'wa2tg:auth';
 function fileStore(filePath) {
   return {
     kind: 'file',
+    async acquireLock() { return true; },
+    async refreshLock() { return true; },
+    async releaseLock() {},
     async load() {
       try {
         return fs.readFileSync(filePath, 'utf8');
@@ -39,6 +42,20 @@ function redisStore(url) {
     async load() {
       return client.get(SESSION_KEY);
     },
+    async acquireLock(key, ttlMs, token) {
+      const res = await client.set(key, token, 'PX', ttlMs, 'NX');
+      return res === 'OK';
+    },
+    async refreshLock(key, ttlMs, token) {
+      const current = await client.get(key);
+      if (current !== token) return false;
+      await client.pexpire(key, ttlMs);
+      return true;
+    },
+    async releaseLock(key, token) {
+      const current = await client.get(key);
+      if (current === token) await client.del(key);
+    },
     async save(raw) {
       await client.set(SESSION_KEY, raw);
     },
@@ -48,7 +65,15 @@ function redisStore(url) {
   };
 }
 
+let cached = null;
+
 function sessionStore() {
+  if (cached) return cached;
+  cached = buildStore();
+  return cached;
+}
+
+function buildStore() {
   if (config.sessionStore === 'redis') {
     if (!config.redisUrl) {
       console.error('[STOP] SESSION_STORE=redis but REDIS_URL is empty.');

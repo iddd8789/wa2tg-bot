@@ -1,7 +1,13 @@
 'use strict';
 
 const http = require('http');
+const crypto = require('crypto');
 const config = require('./config');
+const { sessionStore } = require('./store');
+
+const store = sessionStore();
+const LOCK_KEY = 'wa2tg:instance';
+const LOCK_TTL_MS = 60000;
 const tg = require('./telegram');
 const wa = require('./whatsapp');
 const bot = require('./bot');
@@ -32,6 +38,29 @@ function startSelfPing() {
   console.log('[ok] self-ping every 5 minutes: ' + target);
 }
 
+async function acquireInstanceLock() {
+  const token = crypto.randomUUID();
+  for (let attempt = 0; ; attempt += 1) {
+    let ok = true;
+    try {
+      ok = await store.acquireLock(LOCK_KEY, LOCK_TTL_MS, token);
+    } catch (err) {
+      console.error('[warn] lock check failed (' + err.message + '), continuing');
+      ok = true;
+    }
+    if (ok) {
+      setInterval(() => {
+        store.refreshLock(LOCK_KEY, LOCK_TTL_MS, token).catch(() => {});
+      }, 20000);
+      return token;
+    }
+    if (attempt === 0) {
+      console.log('[i] another instance still holds the WhatsApp session; waiting for it to stop');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+  }
+}
+
 async function main() {
   config.check();
   if (process.env.PORT) startHealthServer();
@@ -44,6 +73,17 @@ async function main() {
     console.error('Check TELEGRAM_BOT_TOKEN in .env (BotFather gives it after /newbot).\n');
     process.exit(1);
   }
+
+  const lockToken = await acquireInstanceLock();
+
+  process.on('SIGTERM', async () => {
+    try {
+      await store.releaseLock(LOCK_KEY, lockToken);
+    } catch (err) {
+      /* ignore */
+    }
+    process.exit(0);
+  });
 
   wa.setHandlers({
     onMessage: bot.forward,

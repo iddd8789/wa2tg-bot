@@ -1,0 +1,7 @@
+node_modules
+.env
+session.json
+state.json
+auth
+*.log
+.git
